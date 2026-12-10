@@ -359,6 +359,40 @@ def test_scrub_reaches_into_nested_orders():
     assert result["Orders"][0]["Total"] == 10.0
 
 
+ORDER_DETAILS = {
+    "id": "1012345678",
+    "price": {"value": 52200, "currency": "DKK"},
+    "products": [
+        {
+            "category": "Mejeri",
+            "products": [
+                {"id": "701025", "quantity": 2, "price": {"value": 5990, "currency": "DKK"}}
+            ],
+        }
+    ],
+    "summary": {"itemCount": 2, "total": {"value": 52200, "currency": "DKK"}},
+    "deliveryDetails": {
+        "customerId": 1234567,
+        "deliveryAddress": {"contactPerson": "Anders And", "streetName": "Vesterbrogade"},
+        "deliveryMessage": "key under mat",
+        "deliveryDoorCode": "1234",
+        "deliveryPlacement": "None",
+    },
+}
+
+
+def test_scrub_matches_camel_case_order_fields():
+    result = scrub(ORDER_DETAILS)["deliveryDetails"]
+
+    assert result == {
+        "customerId": REDACTED,
+        "deliveryAddress": REDACTED,
+        "deliveryMessage": REDACTED,
+        "deliveryDoorCode": REDACTED,
+        "deliveryPlacement": "None",
+    }
+
+
 def test_quiet_keeps_stdout_clean():
     """The CLI prints spinner frames; stdout is the JSON-RPC transport."""
     captured = io.StringIO()
