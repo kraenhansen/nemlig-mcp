@@ -5,6 +5,9 @@ street address, phone number, email, door code and delivery instructions.
 None of that is needed to reason about groceries, and everything an MCP tool
 returns lands in the model's context and the conversation transcript. So it is
 removed by default.
+
+Keys are matched case-insensitively: the legacy webapi uses PascalCase and the
+newer productbff API (order history) uses camelCase for the same fields.
 """
 
 from __future__ import annotations
@@ -12,14 +15,16 @@ from __future__ import annotations
 from typing import Any
 
 # Whole sub-objects that are nothing but personal data.
-PERSONAL_BLOCKS = frozenset({"InvoiceAddress", "DeliveryAddress"})
+PERSONAL_BLOCKS = frozenset({"invoiceaddress", "deliveryaddress"})
 
 # Individual identifying fields that appear outside those blocks.
-# DoorCode and UnattendedNotes give physical access to the home.
+# Door codes and delivery notes give physical access to the home.
 PERSONAL_FIELDS = frozenset({
-    "CustomerName", "MobileNumber", "PhoneNumber", "ContactPerson",
-    "Email", "DoorCode", "UnattendedNotes",
+    "customername", "customerid", "mobilenumber", "phonenumber", "contactperson",
+    "email", "doorcode", "deliverydoorcode", "unattendednotes", "deliverymessage",
 })
+
+PERSONAL_KEYS = PERSONAL_BLOCKS | PERSONAL_FIELDS
 
 REDACTED = "[redacted by nemlig-mcp]"
 
@@ -32,7 +37,7 @@ def scrub(value: Any) -> Any:
     """
     if isinstance(value, dict):
         return {
-            key: REDACTED if key in PERSONAL_BLOCKS or key in PERSONAL_FIELDS else scrub(item)
+            key: REDACTED if key.lower() in PERSONAL_KEYS else scrub(item)
             for key, item in value.items()
         }
     if isinstance(value, list):

@@ -3,8 +3,8 @@ Unofficial local MCP for nemlig.com, danish delivery service
 
 Built as a thin layer over [`nemlig_cli`](https://github.com/eisbaw/nemlig_cli),
 which already solves the hard parts: the three-step XSRF/bearer/login flow, the
-cookie-backed session, the two different API hosts, and the `GetAsJson`
-endpoints. This package adds a token-refresh loop, a privacy filter, and a
+cookie-backed session, and the two different API hosts (the legacy `webapi`
+and the newer `productbff`). This package adds a token-refresh loop, a privacy filter, and a
 curated tool surface.
 
 ## Tools

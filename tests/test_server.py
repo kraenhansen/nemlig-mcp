@@ -19,6 +19,8 @@ from nemlig_mcp.server import (
     MAX_BATCH_ITEMS,
     MAX_RETRIES,
     BasketItem,
+    get_order_details,
+    get_order_history,
     server,
     set_basket_quantities,
     set_basket_quantity,
@@ -357,6 +359,83 @@ def test_scrub_reaches_into_nested_orders():
 
     assert result["Orders"][0]["DeliveryAddress"] == REDACTED
     assert result["Orders"][0]["Total"] == 10.0
+
+
+ORDER_DETAILS = {
+    "id": "1012345678",
+    "price": {"value": 52200, "currency": "DKK"},
+    "products": [
+        {
+            "category": "Mejeri",
+            "products": [
+                {"id": "701025", "quantity": 2, "price": {"value": 5990, "currency": "DKK"}}
+            ],
+        }
+    ],
+    "summary": {"itemCount": 2, "total": {"value": 52200, "currency": "DKK"}},
+    "deliveryDetails": {
+        "customerId": 1234567,
+        "deliveryAddress": {"contactPerson": "Anders And", "streetName": "Vesterbrogade"},
+        "deliveryMessage": "key under mat",
+        "deliveryDoorCode": "1234",
+        "deliveryPlacement": "None",
+    },
+}
+
+
+def test_scrub_matches_camel_case_order_fields():
+    result = scrub(ORDER_DETAILS)["deliveryDetails"]
+
+    assert result == {
+        "customerId": REDACTED,
+        "deliveryAddress": REDACTED,
+        "deliveryMessage": REDACTED,
+        "deliveryDoorCode": REDACTED,
+        "deliveryPlacement": "None",
+    }
+
+
+def test_get_order_details_reports_kroner_and_redacts_the_address():
+    """Order amounts arrive in øre; every other tool reports kroner."""
+    with mock.patch("nemlig_mcp.server.get_client") as get_client:
+        get_client.return_value.call = lambda fn, order_id: ORDER_DETAILS
+        result = get_order_details("1012345678")
+
+    assert result["price"] == 522.0
+    assert result["summary"] == {"itemCount": 2, "total": 522.0}
+    assert result["products"][0]["products"][0]["price"] == 59.9
+    assert result["deliveryDetails"]["deliveryAddress"] == REDACTED
+
+
+def test_get_order_details_rejects_an_unknown_order():
+    def call(fn, order_id):
+        raise nemlig_cli.OrderNotFoundError(f"Order {order_id} not found.")
+
+    with mock.patch("nemlig_mcp.server.get_client") as get_client:
+        get_client.return_value.call = call
+        with pytest.raises(ValueError, match="999 not found"):
+            get_order_details("999")
+
+
+def test_get_order_history_combines_open_and_delivered_orders():
+    calls = []
+
+    def call(fn, *args):
+        calls.append((fn, args))
+        if fn is nemlig_cli.get_open_orders:
+            return [{"id": "2", "price": {"value": 10000, "currency": "DKK"}}]
+        return {"totalCount": 42, "orders": [{"id": "1", "price": {"value": 52200, "currency": "DKK"}}]}
+
+    with mock.patch("nemlig_mcp.server.get_client") as get_client:
+        get_client.return_value.call = call
+        result = get_order_history(skip=-5, take=500)
+
+    assert (nemlig_cli.get_delivered_orders, (0, 50)) in calls
+    assert result == {
+        "open_orders": [{"id": "2", "price": 100.0}],
+        "delivered_orders": [{"id": "1", "price": 522.0}],
+        "delivered_total": 42,
+    }
 
 
 def test_quiet_keeps_stdout_clean():

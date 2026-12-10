@@ -429,7 +429,7 @@ wheels = [
 [[package]]
 name = "nemlig-cli"
 version = "0.1.0"
-source = { git = "https://github.com/eisbaw/nemlig_cli.git?rev=main#0ad939c2e0876a32a428daa73ee899b3dd81b859" }
+source = { git = "https://github.com/kraenhansen/nemlig_cli.git?rev=productbff-search-details#de3917fd8d031b9120a0fd6069e6e2f91db67410" }
 dependencies = [
     { name = "argcomplete" },
     { name = "requests" },
@@ -453,7 +453,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "mcp", specifier = ">=2.0.0" },
-    { name = "nemlig-cli", git = "https://github.com/eisbaw/nemlig_cli.git?rev=main" },
+    { name = "nemlig-cli", git = "https://github.com/kraenhansen/nemlig_cli.git?rev=productbff-search-details" },
     { name = "pyreadline3", marker = "sys_platform == 'win32'" },
 ]
 
