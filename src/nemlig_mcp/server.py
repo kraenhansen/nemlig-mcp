@@ -162,6 +162,25 @@ def _present_basket(basket: dict[str, Any], full: bool) -> dict[str, Any]:
     return summary
 
 
+def _kroner(value: Any) -> Any:
+    """Replace order-API money objects ({"value": øre, "currency"}) with kroner.
+
+    The basket and product tools already report kroner, so this keeps one unit
+    across every tool rather than leaving some amounts 100x larger.
+    """
+    if isinstance(value, dict):
+        if value.keys() == {"value", "currency"}:
+            return value["value"] / 100
+        return {key: _kroner(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_kroner(item) for item in value]
+    return value
+
+
+def _present_order(order: dict[str, Any]) -> dict[str, Any]:
+    return _kroner(scrub(order))
+
+
 def _apply_quantity(item: BasketItem) -> dict[str, Any]:
     """Set one product's quantity, reporting the outcome instead of raising."""
     _, attempts, error = _retrying(
@@ -304,28 +323,45 @@ def set_basket_quantities(
 
 @server.tool(annotations=READ_ONLY)
 def get_order_history(skip: int = 0, take: int = 10) -> dict[str, Any]:
-    """List previous orders, most recent first.
+    """List orders, most recent first.
 
     Args:
-        skip: Number of orders to skip, for pagination.
-        take: Number of orders to return (1-50).
+        skip: Number of delivered orders to skip, for pagination.
+        take: Number of delivered orders to return (1-50).
 
     Returns:
-        Orders with Id, OrderNumber, Total and delivery window. Use Id with
-        get_order_details. Addresses are redacted.
+        open_orders: orders not yet delivered (not paginated).
+        delivered_orders: one page of delivered orders.
+        delivered_total: how many delivered orders exist in all.
+        Each order has id (the order number shown on nemlig.com), price in DKK
+        and timeslotInterval in UTC. Use id with get_order_details.
     """
+    client = get_client()
     take = max(1, min(take, 50))
-    return scrub(get_client().call(nemlig_cli.get_order_history, max(0, skip), take))
+    delivered = client.call(nemlig_cli.get_delivered_orders, max(0, skip), take)
+    return _present_order({
+        "open_orders": client.call(nemlig_cli.get_open_orders),
+        "delivered_orders": delivered.get("orders", []),
+        "delivered_total": delivered.get("totalCount"),
+    })
 
 
 @server.tool(annotations=READ_ONLY)
-def get_order_details(order_id: int) -> dict[str, Any]:
-    """Fetch the line items of one past order.
+def get_order_details(order_id: str) -> dict[str, Any]:
+    """Fetch the line items, fees and totals of one order.
+
+    Lines are grouped by category under products. A line's price is the line
+    total, not the unit price. Substituted items are listed under adjustments.
+    Amounts are in DKK. The delivery address is redacted.
 
     Args:
-        order_id: Numeric order Id from get_order_history (not OrderNumber).
+        order_id: Order id from get_order_history, i.e. the order number shown
+            on nemlig.com, e.g. "1012345678".
     """
-    return scrub(get_client().call(nemlig_cli.get_order_details, order_id))
+    try:
+        return _present_order(get_client().call(nemlig_cli.get_order_details, order_id))
+    except nemlig_cli.OrderNotFoundError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def main() -> None:
