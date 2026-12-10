@@ -11,6 +11,9 @@ dependencies = [
     # Tracks the branch of eisbaw/nemlig_cli#8 (productbff API) until it merges;
     # switch back to eisbaw/nemlig_cli@main then.
     "nemlig-cli @ git+https://github.com/kraenhansen/nemlig_cli.git@productbff-search-details",
+    # nemlig_cli imports readline at module level, which does not exist on
+    # Windows. pyreadline3 provides it.
+    "pyreadline3; sys_platform == 'win32'",
 ]
 
 [project.scripts]
